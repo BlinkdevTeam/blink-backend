@@ -28,7 +28,9 @@ const STEPS = [
   ["employees: login fields for the Tasks app", `
     ALTER TABLE employees ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT false;
     ALTER TABLE employees ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER DEFAULT 0;
-    ALTER TABLE employees ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;`],
+    ALTER TABLE employees ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
+    -- anyone who already has a password has signed in to HRIS, so let them into Tasks too
+    UPDATE employees SET email_verified = true WHERE password_hash IS NOT NULL AND email_verified IS NOT TRUE;`],
 
   ["attendance: scan log + correction columns", `
     CREATE TABLE IF NOT EXISTS time_punches (

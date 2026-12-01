@@ -255,6 +255,7 @@ exports.createSetup = async (req, res) => {
           hire_date: new Date(),
           password_hash: hashedPassword,
           is_active: true,
+          email_verified: true,
           must_change_password: false,
         },
         { transaction },
