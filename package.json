@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "migrate": "node scripts/migrate.js",
+    "bootstrap-local": "node scripts/bootstrap-local.js",
+    "seed-local-test": "node scripts/seed-local-test.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -21,6 +24,7 @@
     "joi": "^17.13.3",
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.10.0",
+    "multer": "^2.5.0",
     "nodemailer": "^8.0.2",
     "pg": "^8.20.0",
     "pg-hstore": "^2.3.4",

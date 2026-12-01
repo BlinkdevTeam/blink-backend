@@ -91,6 +91,22 @@ const Employee = sequelize.define(
       allowNull: true,
     },
 
+    // Login fields used by the Tasks app (columns are added by `npm run migrate`)
+    email_verified: {
+      type: DataTypes.BOOLEAN,
+      defaultValue: false,
+    },
+
+    failed_login_attempts: {
+      type: DataTypes.INTEGER,
+      defaultValue: 0,
+    },
+
+    locked_until: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+
     last_login_at: {
       type: DataTypes.DATE,
       allowNull: true,

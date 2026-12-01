@@ -22,6 +22,7 @@ module.exports = cors({
     return callback(new Error("Not allowed by CORS"));
   },
   credentials: true, // ⚠ allow sending cookies
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "x-kiosk-key"],
+  exposedHeaders: ["Content-Disposition"],
 });

@@ -60,6 +60,15 @@ app.use(cookieParser());
 
 // ── ROUTES ─────────────────────────────────────────────────
 
+// ── TIME CLOCK (public on purpose: the kiosk page sends only an employee number or email) ──
+const timeclockRoutes = require("./modules/hris/routes/timeclockRoutes");
+app.use("/api/timeclock", timeclockRoutes);
+
+// ── TASKS APP (its own login + token; mounted before the HRIS `protect` blocks below) ──
+const workspaceRoutes = require("./modules/workspace/routes");
+app.use("/api/workspace/auth", authLimiter);
+app.use("/api/workspace", workspaceRoutes);
+
 // ── SETUP ROUTES (public — only usable before first admin exists) ──
 const setupRoutes = require("./modules/auth/routes/setupRoutes");
 app.use("/api/setup", setupRoutes);
@@ -103,6 +112,14 @@ app.use("/api/attendance", protect, attendanceRoutes);
 // ── LEAVE BALANCE ROUTES (protected) ────────────────────────
 const leaveBalanceRoutes = require("./modules/hris/routes/leaveBalanceRoutes");
 app.use("/api/leave-balances", protect, leaveBalanceRoutes);
+
+// ── LEAVE TYPES / REQUESTS / OVERTIME (protected) ───────────
+const leaveTypesRoutes = require("./modules/hris/routes/leaveTypesRoutes");
+app.use("/api/leave-types", protect, leaveTypesRoutes);
+const leaveRequestsRoutes = require("./modules/hris/routes/leaveRequestsRoutes");
+app.use("/api/leave-requests", protect, leaveRequestsRoutes);
+const overtimeRoutes = require("./modules/hris/routes/overtimeRoutes");
+app.use("/api/overtime", protect, overtimeRoutes);
 
 // ── ROOT CHECK ─────────────────────────────────────────────
 app.get("/", (_req, res) => {
