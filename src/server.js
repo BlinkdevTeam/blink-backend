@@ -104,6 +104,10 @@ app.use("/api/attendance", protect, attendanceRoutes);
 const leaveBalanceRoutes = require("./modules/hris/routes/leaveBalanceRoutes");
 app.use("/api/leave-balances", protect, leaveBalanceRoutes);
 
+// ── OT/UT ROUTES (protected) ────────────────────────────────
+const otUtRoutes = require("./modules/hris/routes/otUtRoutes");
+app.use("/api/ot-ut-records", protect, otUtRoutes);
+
 // ── ROOT CHECK ─────────────────────────────────────────────
 app.get("/", (_req, res) => {
   res.json({

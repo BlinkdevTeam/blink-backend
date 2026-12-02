@@ -12,6 +12,12 @@ const sequelize = new Sequelize(
     host: process.env.DB_HOST,
     port: process.env.DB_PORT,
     dialect: "postgres",
+    dialectOptions: {
+      ssl: {
+        require: true,
+        rejectUnauthorized: false, // or supply DO's CA cert for strict verification
+      },
+    },
     logging: process.env.NODE_ENV === "development" ? console.log : false,
   },
 );
