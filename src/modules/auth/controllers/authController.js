@@ -435,6 +435,7 @@ exports.resetPassword = async (req, res) => {
       const employeeUpdates = {
         password_hash: hashedPassword,
         must_change_password: false,
+        email_verified: true, // the Tasks app only lets verified accounts sign in
       };
 
       if (record.type === "invite") {

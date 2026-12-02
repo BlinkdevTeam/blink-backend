@@ -4,10 +4,13 @@ require("dotenv").config();
 
 const { Sequelize } = require("sequelize");
 
+// DO's managed Postgres needs SSL. Set DB_SSL=true there; leave it unset for local Postgres.
+const useSsl = String(process.env.DB_SSL || "").toLowerCase() === "true";
+
 const sequelize = new Sequelize(
   process.env.DB_NAME,
   process.env.DB_USER,
-  String(process.env.DB_PASSWORD || ""), // 🔥 force string
+  String(process.env.DB_PASSWORD || ""),
   {
     host: process.env.DB_HOST,
     port: process.env.DB_PORT,
@@ -19,43 +22,25 @@ const sequelize = new Sequelize(
       },
     },
     logging: process.env.NODE_ENV === "development" ? console.log : false,
+    dialectOptions: useSsl ? { ssl: { require: true, rejectUnauthorized: false } } : {},
   },
 );
 
-// const sequelize = new Sequelize(
-//   process.env.DB_NAME,
-//   process.env.DB_USER,
-//   process.env.DB_PASSWORD,
-//   {
-//     host: process.env.DB_HOST,
-//     port: process.env.DB_PORT,
-//     dialect: "postgres",
-//     dialectOptions: {
-//       ssl: {
-//         require: true,
-//         rejectUnauthorized: false,
-//       },
-//     },
-//   },
-// );
-
 const connectDB = async () => {
   try {
-    console.log("🔍 ENV CHECK:");
-    console.log("DB_NAME:", process.env.DB_NAME);
-    console.log("DB_USER:", process.env.DB_USER);
-    console.log("DB_PASSWORD:", process.env.DB_PASSWORD);
-
     await sequelize.authenticate();
     console.log("✅ PostgreSQL connected.");
 
-    if (process.env.NODE_ENV === "development") {
+    // Tables are no longer altered on start-up. Schema changes go through
+    // `npm run migrate` (additive, never drops). DB_SYNC=true is an explicit opt-in
+    // for a throw-away local database only.
+    if (process.env.DB_SYNC === "true" && process.env.NODE_ENV === "development") {
       await sequelize.sync({ alter: true });
-      console.log("✅ Database synced.");
+      console.log("✅ Database synced (DB_SYNC=true).");
     }
   } catch (err) {
-    console.error("❌ Database connection error:", err);
-    process.exit(1); // 🔥 STOP APP if DB fails
+    console.error("❌ Database connection error:", err.message);
+    process.exit(1); // stop the app if the database is unreachable
   }
 };
 

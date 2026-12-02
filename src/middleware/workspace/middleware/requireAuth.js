@@ -1,6 +1,6 @@
 "use strict";
 
-const { verifyAccessToken } = require("../utils/token");
+const { verifyAccessToken } = require("../../../utils/workspace/utils/token");
 
 function requireAuth(req, res, next) {
   try {
