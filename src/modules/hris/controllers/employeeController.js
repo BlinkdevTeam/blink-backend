@@ -11,7 +11,7 @@ const config = require("../../../config");
 const EMPLOYEE_COLUMNS = `
   e.id, e.employee_code, e.first_name, e.last_name, e.middle_name,
   e.email, e.personal_email, e.phone, e.avatar_initials,
-  e.department_id, e.role_id, e.role_title, e.employment_type,
+  e.department_id, e.role_id, e.job_title, e.role_title, e.employment_type,
   e.status, e.hire_date, e.end_date, e.last_login_at, e.is_active,
   e.must_change_password, e.manager_id, e.address, e.schedule,
   e.created_at, e.updated_at, e.deleted_at
@@ -29,7 +29,7 @@ const ALLOWED_EMPLOYEE_FIELDS = [
   "personal_email",
   "phone",
   "department_id",
-  "role_title",
+  "job_title",
   "employment_type",
   "status",
   "hire_date",
@@ -49,6 +49,25 @@ function pickAllowed(body) {
 
 function errMessage(err) {
   return config.env === "production" ? undefined : err.message;
+}
+
+const bcrypt = require("bcrypt");
+
+const EMPLOYMENT_TYPES = {
+  "Full-time": "full_time",
+  "Part-time": "part_time",
+  Contractor: "contractor",
+  Intern: "intern",
+};
+
+// Uses MAX (including soft-deleted rows) so codes never collide
+async function nextEmployeeCode() {
+  const [row] = await sequelize.query(
+    `SELECT COALESCE(MAX(CAST(SUBSTRING(employee_code FROM '[0-9]+$') AS INTEGER)), 0) AS max_num
+     FROM employees`,
+    { type: QueryTypes.SELECT },
+  );
+  return `EMP-${String(Number(row.max_num) + 1).padStart(4, "0")}`;
 }
 
 // ────────────────────────────────
@@ -121,7 +140,7 @@ exports.getEmployeeById = async (req, res) => {
 // ────────────────────────────────
 exports.createEmployee = async (req, res) => {
   try {
-    const { role } = req.body;
+    const { role, password } = req.body;
     const fields = pickAllowed(req.body);
     let role_id = null;
 
@@ -131,7 +150,7 @@ exports.createEmployee = async (req, res) => {
         return res.status(400).json({ error: "Invalid role provided" });
       }
       role_id = roleData.id;
-      fields.role_title = roleData.name;
+      fields.job_title = roleData.name;
     }
 
     if (!fields.first_name || !fields.last_name || !fields.email) {
@@ -140,20 +159,36 @@ exports.createEmployee = async (req, res) => {
       });
     }
 
-    const employeeCount = await Employee.count();
+    if (!password || password.length < 8) {
+      return res
+        .status(400)
+        .json({ error: "Password must be at least 8 characters." });
+    }
+
     const employee = await Employee.create({
       ...fields,
       role_id,
-      employee_code: `EMP-${String(employeeCount + 1).padStart(4, "0")}`,
-      employment_type: fields.employment_type || "full_time",
+      employee_code: await nextEmployeeCode(),
+      employment_type:
+        EMPLOYMENT_TYPES[fields.employment_type] ||
+        fields.employment_type ||
+        "full_time",
       hire_date: fields.hire_date || new Date(),
+      password_hash: await bcrypt.hash(password, 10),
       is_active: true,
       must_change_password: true,
     });
 
-    return res.status(201).json(employee);
+    const { password_hash, ...safe } = employee.toJSON();
+    return res.status(201).json(safe);
   } catch (err) {
     console.error(err);
+    if (err.name === "SequelizeUniqueConstraintError") {
+      const field = err.errors?.[0]?.path || "field";
+      return res
+        .status(409)
+        .json({ error: `An employee with that ${field} already exists.` });
+    }
     return res
       .status(500)
       .json({ error: errMessage(err) || "Failed to create employee" });
@@ -180,7 +215,7 @@ exports.updateEmployee = async (req, res) => {
         return res.status(400).json({ error: "Invalid role provided" });
       }
       role_id = roleData.id;
-      fields.role_title = roleData.name;
+      fields.job_title = roleData.name;
     }
 
     await employee.update({ ...fields, role_id });

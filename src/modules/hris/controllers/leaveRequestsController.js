@@ -3,24 +3,45 @@
 const { QueryTypes } = require("sequelize");
 const { sequelize } = require("../../../config/database");
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v) => typeof v === "string" && UUID_RE.test(v);
-const q = (sql, replacements = {}, t) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT, transaction: t });
+const q = (sql, replacements = {}, t) =>
+  sequelize.query(sql, {
+    replacements,
+    type: QueryTypes.SELECT,
+    transaction: t,
+  });
 
 // Half-day leave needs fractional days; the balance columns started life as integers.
 let numericReady = null;
-const ensureNumeric = () => (numericReady ||= sequelize.query(
-  `ALTER TABLE leave_balances ALTER COLUMN allocated_days TYPE NUMERIC(6,2);
+const ensureNumeric = () =>
+  (numericReady ||= sequelize
+    .query(
+      `ALTER TABLE leave_balances ALTER COLUMN allocated_days TYPE NUMERIC(6,2);
    ALTER TABLE leave_balances ALTER COLUMN used_days TYPE NUMERIC(6,2);
-   ALTER TABLE leave_balances ALTER COLUMN remaining_days TYPE NUMERIC(6,2)`
-).catch((e) => { numericReady = null; throw e; }));
+   ALTER TABLE leave_balances ALTER COLUMN remaining_days TYPE NUMERIC(6,2)`,
+    )
+    .catch((e) => {
+      numericReady = null;
+      throw e;
+    }));
 
 const shape = (r) => ({
-  id: r.id, employee_id: r.employee_id, name: `${r.first_name} ${r.last_name}`.trim(),
-  employee_code: r.employee_code, department: r.department || "No department",
-  leave_type_id: r.leave_type_id, leave_type: r.leave_type, is_paid: r.is_paid,
-  start_date: r.start_date, end_date: r.end_date, total_days: Number(r.total_days),
-  reason: r.reason, status: r.status, created_at: r.created_at,
+  id: r.id,
+  employee_id: r.employee_id,
+  name: `${r.first_name} ${r.last_name}`.trim(),
+  employee_code: r.employee_code,
+  department: r.department || "No department",
+  leave_type_id: r.leave_type_id,
+  leave_type: r.leave_type,
+  is_paid: r.is_paid,
+  start_date: r.start_date,
+  end_date: r.end_date,
+  total_days: Number(r.total_days),
+  reason: r.reason,
+  status: r.status,
+  created_at: r.created_at,
 });
 
 const SELECT = `
@@ -33,10 +54,21 @@ const SELECT = `
     LEFT JOIN departments d ON d.id = e.department_id
     LEFT JOIN leave_types t ON t.id = r.leave_type_id`;
 
-// GET /api/leave-requests
-exports.list = async (_req, res) => {
+// GET /api/leave-requests[?employee_id=<uuid>]
+exports.list = async (req, res) => {
   try {
-    const rows = await q(`${SELECT} ORDER BY (r.status = 'pending') DESC, r."createdAt" DESC`);
+    const raw = req.query.employee_id;
+    if (raw !== undefined && !isUuid(String(raw))) {
+      return res.status(400).json({ message: "Invalid employee_id." });
+    }
+    const employeeId = raw ? String(raw) : null;
+
+    const rows = await q(
+      `${SELECT}
+       ${employeeId ? "WHERE r.employee_id = :employeeId" : ""}
+       ORDER BY (r.status = 'pending') DESC, r."createdAt" DESC`,
+      employeeId ? { employeeId } : {},
+    );
     res.json({ records: rows.map(shape) });
   } catch (err) {
     console.error("leaveRequests.list", err);
@@ -46,11 +78,16 @@ exports.list = async (_req, res) => {
 
 // PATCH /api/leave-requests/:id/status   { status: "approved" | "rejected" }   (pending only)
 // Approving moves the days from "pending" to "used" on that year's balance.
+// If the employee has no balance row yet, one is created from the leave type's yearly allowance.
 exports.setStatus = async (req, res) => {
   const { id } = req.params;
-  if (!isUuid(id)) return res.status(404).json({ message: "Request not found." });
+  if (!isUuid(id))
+    return res.status(404).json({ message: "Request not found." });
   const status = req.body?.status;
-  if (!["approved", "rejected"].includes(status)) return res.status(400).json({ message: "Status must be approved or rejected." });
+  if (!["approved", "rejected"].includes(status))
+    return res
+      .status(400)
+      .json({ message: "Status must be approved or rejected." });
   try {
     await ensureNumeric();
     await sequelize.transaction(async (t) => {
@@ -58,20 +95,53 @@ exports.setStatus = async (req, res) => {
         `UPDATE leave_requests SET status = :status, "updatedAt" = NOW()
           WHERE id = :id AND status = 'pending'
           RETURNING employee_id, leave_type_id, total_days, EXTRACT(YEAR FROM start_date)::int AS year`,
-        { id, status }, t);
-      if (!r) { const e = new Error("conflict"); e.conflict = true; throw e; }
+        { id, status },
+        t,
+      );
+      if (!r) {
+        const e = new Error("conflict");
+        e.conflict = true;
+        throw e;
+      }
+
       if (status === "approved") {
-        await q(
+        const params = {
+          days: r.total_days,
+          emp: r.employee_id,
+          type: r.leave_type_id,
+          year: r.year,
+        };
+
+        const updated = await q(
           `UPDATE leave_balances
               SET used_days = used_days + :days, remaining_days = GREATEST(remaining_days - :days, 0), "updatedAt" = NOW()
             WHERE employee_id = :emp AND leave_type_id = :type AND year = :year RETURNING id`,
-          { days: r.total_days, emp: r.employee_id, type: r.leave_type_id, year: r.year }, t);
+          params,
+          t,
+        );
+
+        // No balance row yet (the balances endpoint only displays defaults, it never writes them)
+        if (!updated.length) {
+          await q(
+            `INSERT INTO leave_balances
+                    (employee_id, leave_type_id, year, allocated_days, used_days, remaining_days, "createdAt", "updatedAt")
+             SELECT :emp, lt.id, :year, lt.days_per_year, :days, GREATEST(lt.days_per_year - :days, 0), NOW(), NOW()
+               FROM leave_types lt
+              WHERE lt.id = :type
+             RETURNING id`,
+            params,
+            t,
+          );
+        }
       }
     });
     const [row] = await q(`${SELECT} WHERE r.id = :id`, { id });
     res.json({ record: shape(row) });
   } catch (err) {
-    if (err.conflict) return res.status(409).json({ message: "Only pending requests can be approved or rejected." });
+    if (err.conflict)
+      return res.status(409).json({
+        message: "Only pending requests can be approved or rejected.",
+      });
     console.error("leaveRequests.setStatus", err);
     res.status(500).json({ message: "Could not update the request." });
   }
