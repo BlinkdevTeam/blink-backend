@@ -37,6 +37,8 @@ const ALLOWED_EMPLOYEE_FIELDS = [
   "manager_id",
   "address",
   "schedule",
+  "job_title",
+  "dob",
 ];
 
 function pickAllowed(body) {

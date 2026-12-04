@@ -64,9 +64,19 @@ const Employee = sequelize.define(
       references: { model: "roles", key: "id" },
     },
 
+    job_title: {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+    },
+
     role_title: {
       type: DataTypes.STRING(150),
       allowNull: true, // relaxed — we derive it from the join now
+    },
+
+    dob: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
     },
 
     employment_type: {

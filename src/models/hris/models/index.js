@@ -46,6 +46,11 @@ const LeaveRequest = require("./leave/leaveRequest");
 const Offset = require("./offset/offset");
 
 // ─────────────────────────────────
+// DOCUMENT MODELS
+// ─────────────────────────────────
+const Document = require("./documents/document");
+
+// ─────────────────────────────────
 // RECRUITMENT MODELS
 // ─────────────────────────────────
 const JobOpening = require("./recruitment/jobOpening");
@@ -249,6 +254,18 @@ Employee.hasMany(TaskTimeLog, { foreignKey: "employee_id" });
 TaskTimeLog.belongsTo(Employee, { foreignKey: "employee_id" });
 
 // ─────────────────────────────────
+// DOCUMENT RELATIONSHIPS
+// ─────────────────────────────────
+Employee.hasMany(Document, { foreignKey: "employee_id" });
+Document.belongsTo(Employee, { foreignKey: "employee_id" });
+
+Employee.hasMany(Document, {
+  foreignKey: "uploaded_by",
+  as: "UploadedDocuments",
+});
+Document.belongsTo(Employee, { foreignKey: "uploaded_by", as: "UploadedBy" });
+
+// ─────────────────────────────────
 // EXPORT ALL MODELS
 // ─────────────────────────────────
 module.exports = {
@@ -299,4 +316,5 @@ module.exports = {
   CompanyProfile,
 
   LogsHistory,
+  Document,
 };

@@ -125,6 +125,9 @@ app.use("/api/leave-types", protect, leaveTypesRoutes);
 const overtimeRoutes = require("./modules/hris/routes/overtimeRoutes");
 app.use("/api/overtime", protect, overtimeRoutes);
 
+const documentsRoutes = require("./modules/hris/routes/documentsRoutes");
+app.use("/api/documents", protect, documentsRoutes);
+
 // ── ROOT CHECK ─────────────────────────────────────────────
 app.get("/", (_req, res) => {
   res.json({
