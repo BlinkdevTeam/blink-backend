@@ -128,6 +128,10 @@ app.use("/api/overtime", protect, overtimeRoutes);
 const documentsRoutes = require("./modules/hris/routes/documentsRoutes");
 app.use("/api/documents", protect, documentsRoutes);
 
+// ── ACTIVITY ROUTES (protected) ─────────────────────────────
+const activityRoutes = require("./modules/hris/routes/activityRoutes");
+app.use("/api/activity", protect, activityRoutes);
+
 // ── ROOT CHECK ─────────────────────────────────────────────
 app.get("/", (_req, res) => {
   res.json({

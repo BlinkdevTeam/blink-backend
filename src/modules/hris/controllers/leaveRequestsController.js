@@ -39,6 +39,8 @@ const shape = (r) => ({
   start_date: r.start_date,
   end_date: r.end_date,
   total_days: Number(r.total_days),
+  start_time: r.start_time, // "08:00:00" or null for whole-day requests
+  end_time: r.end_time,
   reason: r.reason,
   status: r.status,
   created_at: r.created_at,
@@ -48,6 +50,7 @@ const SELECT = `
   SELECT r.id, r.employee_id, e.first_name, e.last_name, e.employee_code, d.name AS department,
          r.leave_type_id, t.name AS leave_type, t.is_paid,
          r.start_date::text AS start_date, r.end_date::text AS end_date, r.total_days,
+         r.start_time::text AS start_time, r.end_time::text AS end_time,
          r.reason, r.status, r."createdAt" AS created_at
     FROM leave_requests r
     JOIN employees e ON e.id = r.employee_id

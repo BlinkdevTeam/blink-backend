@@ -135,6 +135,19 @@ function buildUserPayload(employee, hrisUser) {
   };
 }
 
+// Accounts with the Employee role can't use the HRIS.
+const BLOCKED_ROLE_CODES = ["employee"];
+
+function isBlockedRole(employee, hrisUser) {
+  const code = String(hrisUser?.Role?.code ?? "").toLowerCase();
+  if (code) return BLOCKED_ROLE_CODES.includes(code);
+
+  const title = String(employee?.role_title ?? "")
+    .trim()
+    .toLowerCase();
+  return BLOCKED_ROLE_CODES.includes(title);
+}
+
 /* ---------------- LOGIN ---------------- */
 
 exports.login = async (req, res) => {
@@ -197,6 +210,12 @@ exports.login = async (req, res) => {
       return res
         .status(403)
         .json({ message: "User does not have HRIS access" });
+    }
+
+    if (isBlockedRole(employee, hrisUser)) {
+      return res.status(403).json({
+        message: "Employee accounts don't have access to this system.",
+      });
     }
 
     await employee.update({ last_login_at: new Date() });
@@ -271,7 +290,7 @@ exports.refresh = async (req, res) => {
     });
     const hrisUser = employee ? await findActiveHrisUser(employee.id) : null;
 
-    if (!employee || !hrisUser) {
+    if (!employee || !hrisUser || isBlockedRole(employee, hrisUser)) {
       return reject();
     }
 

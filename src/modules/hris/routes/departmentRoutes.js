@@ -13,6 +13,9 @@ const deptCtrl = require("../controllers/departmentController");
 // GET all departments
 router.get("/", deptCtrl.getDepartments);
 
+// GET headcount per department (active employees only)
+router.get("/headcount", deptCtrl.getHeadcount);
+
 // POST new department — Super Admin only
 router.post("/", requireSuperAdmin, deptCtrl.createDepartment);
 

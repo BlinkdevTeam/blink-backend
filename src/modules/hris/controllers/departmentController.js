@@ -1,4 +1,5 @@
 const { Department, Employee } = require("../../../models");
+const { fn, col, literal } = require("sequelize");
 
 // GET all departments with head info
 exports.getDepartments = async (req, res) => {
@@ -61,5 +62,38 @@ exports.updateDepartment = async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Failed to update department" });
+  }
+};
+
+// GET /api/departments/headcount
+// Active employee count per department, including departments with zero employees.
+exports.getHeadcount = async (req, res) => {
+  try {
+    const depts = await Department.findAll({
+      attributes: ["id", "name", [fn("COUNT", col("Employees.id")), "count"]],
+      include: [
+        {
+          model: Employee,
+          attributes: [],
+          where: { is_active: true },
+          required: false, // LEFT JOIN, so departments with 0 active employees still show
+        },
+      ],
+      group: ["Department.id", "Department.name"],
+      order: [["name", "ASC"]],
+      subQuery: false,
+    });
+
+    // Sequelize returns `count` as a string from COUNT(); normalize to a number.
+    const result = depts.map((d) => ({
+      id: d.id,
+      name: d.name,
+      count: Number(d.get("count")) || 0,
+    }));
+
+    res.json(result);
+  } catch (err) {
+    console.error("departments.getHeadcount", err);
+    res.status(500).json({ error: "Failed to fetch department headcount" });
   }
 };
