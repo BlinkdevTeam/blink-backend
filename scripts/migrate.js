@@ -51,7 +51,11 @@ const STEPS = [
     ALTER TABLE ot_ut_records ADD COLUMN IF NOT EXISTS time_from TIME;
     ALTER TABLE ot_ut_records ADD COLUMN IF NOT EXISTS time_to TIME;`],
 
-  ["leave requests: start/end time (custom-hours leave)", `
+  ["employees: job title and date of birth (used by the HRIS employee form)", `
+    ALTER TABLE employees ADD COLUMN IF NOT EXISTS job_title VARCHAR(150);
+    ALTER TABLE employees ADD COLUMN IF NOT EXISTS dob DATE;`],
+
+  ["leave requests: start/end time (whole day 08:00-17:00, half day morning/afternoon)", `
     ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS start_time TIME;
     ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS end_time TIME;`],
 
@@ -100,7 +104,7 @@ const STEPS = [
 
 // New Tasks tables are created from the models. Model.sync() without `alter` only
 // creates a table that is missing and never touches an existing one.
-const NEW_TABLES = ["ProjectStatus", "TaskAssignee", "TaskAttachment"];
+const NEW_TABLES = ["ProjectStatus", "TaskAssignee", "TaskAttachment", "Document"];
 
 (async () => {
   try {

@@ -44,6 +44,11 @@ const LeaveRequest = require("./hris/models/leave/leaveRequest");
 const Offset = require("./hris/models/offset/offset");
 
 // ─────────────────────────────────
+// DOCUMENT MODELS
+// ─────────────────────────────────
+const Document = require("./hris/models/documents/document");
+
+// ─────────────────────────────────
 // RECRUITMENT
 // ─────────────────────────────────
 const JobOpening = require("./hris/models/recruitment/jobOpening");
@@ -326,7 +331,6 @@ BookingAppointment.belongsTo(BookingPackage, {
 
 // Blocked / Availability system (standalone tables, no relations needed)
 
-
 // ─────────────────────────────────
 // TASKS APP ASSOCIATIONS (aliased, so they sit beside the plain ones above)
 // ─────────────────────────────────
@@ -334,15 +338,57 @@ Project.hasMany(Task, { foreignKey: "project_id", as: "tasks" });
 Task.belongsTo(Project, { foreignKey: "project_id", as: "project" });
 Task.hasMany(Task, { foreignKey: "parent_task_id", as: "subtasks" });
 Task.belongsTo(Task, { foreignKey: "parent_task_id", as: "parent" });
-Task.belongsToMany(Employee, { through: TaskAssignee, foreignKey: "task_id", otherKey: "employee_id", as: "assignees" });
-Employee.belongsToMany(Task, { through: TaskAssignee, foreignKey: "employee_id", otherKey: "task_id", as: "assignedTasks" });
-Project.belongsToMany(Employee, { through: ProjectMember, foreignKey: "project_id", otherKey: "employee_id", as: "members" });
-Employee.belongsToMany(Project, { through: ProjectMember, foreignKey: "employee_id", otherKey: "project_id", as: "projects" });
-Task.belongsToMany(TaskTag, { through: TaskTagAssignment, foreignKey: "task_id", otherKey: "tag_id", as: "tags" });
-TaskTag.belongsToMany(Task, { through: TaskTagAssignment, foreignKey: "tag_id", otherKey: "task_id", as: "tasks" });
+Task.belongsToMany(Employee, {
+  through: TaskAssignee,
+  foreignKey: "task_id",
+  otherKey: "employee_id",
+  as: "assignees",
+});
+Employee.belongsToMany(Task, {
+  through: TaskAssignee,
+  foreignKey: "employee_id",
+  otherKey: "task_id",
+  as: "assignedTasks",
+});
+Project.belongsToMany(Employee, {
+  through: ProjectMember,
+  foreignKey: "project_id",
+  otherKey: "employee_id",
+  as: "members",
+});
+Employee.belongsToMany(Project, {
+  through: ProjectMember,
+  foreignKey: "employee_id",
+  otherKey: "project_id",
+  as: "projects",
+});
+Task.belongsToMany(TaskTag, {
+  through: TaskTagAssignment,
+  foreignKey: "task_id",
+  otherKey: "tag_id",
+  as: "tags",
+});
+TaskTag.belongsToMany(Task, {
+  through: TaskTagAssignment,
+  foreignKey: "tag_id",
+  otherKey: "task_id",
+  as: "tasks",
+});
 Task.hasMany(TaskTimeLog, { foreignKey: "task_id", as: "timeLogs" });
 TaskTimeLog.belongsTo(Task, { foreignKey: "task_id", as: "task" });
 TaskTimeLog.belongsTo(Employee, { foreignKey: "employee_id", as: "employee" });
+
+// ─────────────────────────────────
+// DOCUMENT RELATIONSHIPS
+// ─────────────────────────────────
+Employee.hasMany(Document, { foreignKey: "employee_id" });
+Document.belongsTo(Employee, { foreignKey: "employee_id" });
+
+Employee.hasMany(Document, {
+  foreignKey: "uploaded_by",
+  as: "UploadedDocuments",
+});
+Document.belongsTo(Employee, { foreignKey: "uploaded_by", as: "UploadedBy" });
 
 // ─────────────────────────────────
 // EXPORT
@@ -415,4 +461,5 @@ module.exports = {
   BookingPackageAddon,
   BookingPackageInclusion,
   BookingTimeBlock,
+  Document,
 };

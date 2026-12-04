@@ -113,13 +113,20 @@ app.use("/api/attendance", protect, attendanceRoutes);
 const leaveBalanceRoutes = require("./modules/hris/routes/leaveBalanceRoutes");
 app.use("/api/leave-balances", protect, leaveBalanceRoutes);
 
-// ── LEAVE TYPES / REQUESTS / OVERTIME (protected) ───────────
-const leaveTypesRoutes = require("./modules/hris/routes/leaveTypesRoutes");
-app.use("/api/leave-types", protect, leaveTypesRoutes);
+// ── LEAVE REQUEST ROUTES (protected) ────────────────────────
 const leaveRequestsRoutes = require("./modules/hris/routes/leaveRequestsRoutes");
 app.use("/api/leave-requests", protect, leaveRequestsRoutes);
+
+// ── LEAVE TYPE ROUTES (protected) ───────────────────────────
+const leaveTypesRoutes = require("./modules/hris/routes/leaveTypesRoutes");
+app.use("/api/leave-types", protect, leaveTypesRoutes);
+
+// ── OVERTIME / UNDERTIME ROUTES (protected) ─────────────────
 const overtimeRoutes = require("./modules/hris/routes/overtimeRoutes");
 app.use("/api/overtime", protect, overtimeRoutes);
+
+const documentsRoutes = require("./modules/hris/routes/documentsRoutes");
+app.use("/api/documents", protect, documentsRoutes);
 
 // ── ROOT CHECK ─────────────────────────────────────────────
 app.get("/", (_req, res) => {
