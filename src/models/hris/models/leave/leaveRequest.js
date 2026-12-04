@@ -32,6 +32,17 @@ const LeaveRequest = sequelize.define(
       allowNull: false,
     },
 
+    // Optional clock times for partial-day (custom hours) leave on a single date
+    start_time: {
+      type: DataTypes.TIME,
+      allowNull: true,
+    },
+
+    end_time: {
+      type: DataTypes.TIME,
+      allowNull: true,
+    },
+
     total_days: {
       type: DataTypes.DECIMAL(5, 2),
       allowNull: false,
