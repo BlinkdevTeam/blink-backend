@@ -9,6 +9,7 @@
 
 const { QueryTypes } = require("sequelize");
 const { sequelize } = require("../../../models");
+const WORK = require("../../../config/workHours");
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 // Created once, only if the leave_types table is completely empty.
@@ -104,6 +105,7 @@ async function ensureBalances(employeeId, year) {
 const serializeLeave = (r) => ({
   id: r.id, leave_type_id: r.leave_type_id, leave_type: r.leave_type,
   start_date: r.start_date, end_date: r.end_date, total_days: Number(r.total_days),
+  start_time: r.start_time || null, end_time: r.end_time || null,
   reason: r.reason, status: r.status, created_at: r.created_at,
 });
 
@@ -157,6 +159,7 @@ async function getLeave(req, res, next) {
 
     const requests = await q(
       `SELECT r.id, r.leave_type_id, t.name AS leave_type, r.start_date::text AS start_date, r.end_date::text AS end_date,
+              to_char(r.start_time,'HH24:MI') AS start_time, to_char(r.end_time,'HH24:MI') AS end_time,
               r.total_days, r.reason, r.status, r."createdAt" AS created_at
        FROM leave_requests r JOIN leave_types t ON t.id = r.leave_type_id
        WHERE r.employee_id = :me
@@ -166,6 +169,7 @@ async function getLeave(req, res, next) {
 
     return res.status(200).json({
       year,
+      policy: { day: WORK.LEAVE_DAY, half: WORK.LEAVE_HALF },
       types: types.map((t) => {
         const annual = Number(t.allocated), earned = Number(t.earned);
         const used = Number(t.used), pending = Number(t.pending);
@@ -187,11 +191,14 @@ async function getLeave(req, res, next) {
   }
 }
 
-// POST /api/portal/leave-requests   { leave_type_id, start_date, end_date, half_day?, reason? }
+// POST /api/portal/leave-requests   { leave_type_id, start_date, end_date, half_day?, start_time?, end_time?, reason? }
+// Times are saved on every request: whole day = 08:00-17:00, half day = 08:00-12:00 (morning) or
+// 13:00-17:00 (afternoon). The form sends them; anything else is rejected. Requests that arrive
+// without times (older clients) are saved with empty times, as before.
 async function createLeave(req, res, next) {
   try {
     const me = req.user.sub;
-    const { leave_type_id, start_date, end_date, half_day, reason } = req.body;
+    const { leave_type_id, start_date, end_date, half_day, start_time, end_time, reason } = req.body;
 
     const start = parseDay(start_date);
     const end   = parseDay(end_date);
@@ -216,12 +223,32 @@ async function createLeave(req, res, next) {
       days = 0.5;
     }
 
+    // Times: whole day = 08:00-17:00; half day = morning or afternoon. Must match exactly.
+    const given = (v) => v !== undefined && v !== null && v !== "";
+    let tFrom = null, tTo = null;
+    if (given(start_time) || given(end_time)) {
+      if (!TIME_RE.test(String(start_time ?? "")) || !TIME_RE.test(String(end_time ?? ""))) {
+        return res.status(400).json({ message: "The leave times are not valid." });
+      }
+      tFrom = String(start_time).slice(0, 5); tTo = String(end_time).slice(0, 5);
+      const allowed = half_day ? Object.values(WORK.LEAVE_HALF) : [WORK.LEAVE_DAY];
+      if (!allowed.some(([f, t]) => f === tFrom && t === tTo)) {
+        return res.status(400).json({ message: half_day
+          ? "A half day is either morning (8:00 AM - 12:00 PM) or afternoon (1:00 PM - 5:00 PM)."
+          : "A whole day is 8:00 AM - 5:00 PM." });
+      }
+    }
+
     // No overlapping with my other pending/approved leave
     const [overlap] = await q(
       `SELECT start_date::text AS s, end_date::text AS e FROM leave_requests
        WHERE employee_id = :me AND status IN ('pending','approved')
-         AND start_date <= :end AND end_date >= :start LIMIT 1`,
-      { me, start: start_date, end: end_date }
+         AND start_date <= :end AND end_date >= :start
+         AND NOT (CAST(:tFrom AS time) IS NOT NULL AND start_time IS NOT NULL AND start_date = end_date
+                  AND CAST(:start AS date) = CAST(:end AS date)
+                  AND (end_time <= CAST(:tFrom AS time) OR start_time >= CAST(:tTo AS time)))
+       LIMIT 1`,
+      { me, start: start_date, end: end_date, tFrom, tTo }
     );
     if (overlap) return res.status(409).json({ message: `You already have leave filed for ${overlap.s} to ${overlap.e}.` });
 
@@ -250,10 +277,12 @@ async function createLeave(req, res, next) {
     }
 
     const [row] = await q(
-      `INSERT INTO leave_requests (id, employee_id, leave_type_id, start_date, end_date, total_days, reason, status, "createdAt", "updatedAt")
-       VALUES (gen_random_uuid(), :me, :typeId, :start, :end, :days, :reason, 'pending', NOW(), NOW())
-       RETURNING id, leave_type_id, start_date::text AS start_date, end_date::text AS end_date, total_days, reason, status, "createdAt" AS created_at`,
-      { me, typeId: type.id, start: start_date, end: end_date, days, reason: cleanReason || null },
+      `INSERT INTO leave_requests (id, employee_id, leave_type_id, start_date, end_date, start_time, end_time, total_days, reason, status, "createdAt", "updatedAt")
+       VALUES (gen_random_uuid(), :me, :typeId, :start, :end, :tFrom, :tTo, :days, :reason, 'pending', NOW(), NOW())
+       RETURNING id, leave_type_id, start_date::text AS start_date, end_date::text AS end_date,
+                 to_char(start_time,'HH24:MI') AS start_time, to_char(end_time,'HH24:MI') AS end_time,
+                 total_days, reason, status, "createdAt" AS created_at`,
+      { me, typeId: type.id, start: start_date, end: end_date, tFrom, tTo, days, reason: cleanReason || null },
       QueryTypes.SELECT
     );
 

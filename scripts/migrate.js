@@ -51,6 +51,10 @@ const STEPS = [
     ALTER TABLE ot_ut_records ADD COLUMN IF NOT EXISTS time_from TIME;
     ALTER TABLE ot_ut_records ADD COLUMN IF NOT EXISTS time_to TIME;`],
 
+  ["leave requests: start/end time (custom-hours leave)", `
+    ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS start_time TIME;
+    ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS end_time TIME;`],
+
   ["leave types: accrual fields", `
     ALTER TABLE leave_types ADD COLUMN IF NOT EXISTS accrual_type VARCHAR(10) NOT NULL DEFAULT 'upfront';
     ALTER TABLE leave_types ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;

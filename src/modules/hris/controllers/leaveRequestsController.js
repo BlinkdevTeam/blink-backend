@@ -19,14 +19,16 @@ const shape = (r) => ({
   id: r.id, employee_id: r.employee_id, name: `${r.first_name} ${r.last_name}`.trim(),
   employee_code: r.employee_code, department: r.department || "No department",
   leave_type_id: r.leave_type_id, leave_type: r.leave_type, is_paid: r.is_paid,
-  start_date: r.start_date, end_date: r.end_date, total_days: Number(r.total_days),
+  start_date: r.start_date, end_date: r.end_date, start_time: r.start_time || null, end_time: r.end_time || null,
+  total_days: Number(r.total_days),
   reason: r.reason, status: r.status, created_at: r.created_at,
 });
 
 const SELECT = `
   SELECT r.id, r.employee_id, e.first_name, e.last_name, e.employee_code, d.name AS department,
          r.leave_type_id, t.name AS leave_type, t.is_paid,
-         r.start_date::text AS start_date, r.end_date::text AS end_date, r.total_days,
+         r.start_date::text AS start_date, r.end_date::text AS end_date,
+         to_char(r.start_time,'HH24:MI') AS start_time, to_char(r.end_time,'HH24:MI') AS end_time, r.total_days,
          r.reason, r.status, r."createdAt" AS created_at
     FROM leave_requests r
     JOIN employees e ON e.id = r.employee_id
