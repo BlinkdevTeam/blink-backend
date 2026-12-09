@@ -135,6 +135,9 @@ app.use("/api/activity", protect, activityRoutes);
 const payrollRoutes = require("./modules/hris/routes/payrollRoutes");
 app.use("/api/payroll", protect, payrollRoutes);
 
+const activityFeedRoutes = require("./modules/hris/routes/activityFeedRoutes");
+app.use("/api/activity-feed", protect, activityFeedRoutes);
+
 // ── ROOT CHECK ─────────────────────────────────────────────
 app.get("/", (_req, res) => {
   res.json({

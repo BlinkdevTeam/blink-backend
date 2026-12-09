@@ -98,8 +98,11 @@ exports.setStatus = async (req, res) => {
     await sequelize.transaction(async (t) => {
       const [r] = await q(
         `UPDATE leave_requests SET status = :status, "updatedAt" = NOW()
-          WHERE id = :id AND status = 'pending'
-          RETURNING employee_id, leave_type_id, total_days, EXTRACT(YEAR FROM start_date)::int AS year`,
+    WHERE id = :id AND status = 'pending'
+    RETURNING employee_id, leave_type_id, total_days,
+              start_date::text AS start_date, end_date::text AS end_date,
+              (start_time IS NOT NULL) AS is_partial,
+              EXTRACT(YEAR FROM start_date)::int AS year`,
         { id, status },
         t,
       );
@@ -129,12 +132,58 @@ exports.setStatus = async (req, res) => {
         if (!updated.length) {
           await q(
             `INSERT INTO leave_balances
-                    (employee_id, leave_type_id, year, allocated_days, used_days, remaining_days, "createdAt", "updatedAt")
-             SELECT :emp, lt.id, :year, lt.days_per_year, :days, GREATEST(lt.days_per_year - :days, 0), NOW(), NOW()
-               FROM leave_types lt
-              WHERE lt.id = :type
-             RETURNING id`,
+            (id, employee_id, leave_type_id, year, allocated_days, used_days, remaining_days, "createdAt", "updatedAt")
+     SELECT gen_random_uuid(), :emp, lt.id, :year,
+            CAST(lt.days_per_year AS numeric),
+            CAST(:days AS numeric),
+            GREATEST(CAST(lt.days_per_year AS numeric) - CAST(:days AS numeric), 0),
+            NOW(), NOW()
+       FROM leave_types lt
+      WHERE lt.id = :type
+     RETURNING id`,
             params,
+            t,
+          );
+        }
+
+        // ── Mirror the approved leave onto the attendance records ──
+        const att = {
+          emp: r.employee_id,
+          start: r.start_date,
+          end: r.end_date,
+          tz: process.env.TIMECLOCK_TZ || "Asia/Manila",
+        };
+
+        // Days already marked absent (and with no times) become on_leave
+        await q(
+          `UPDATE attendance_records
+      SET status = 'on_leave', updated_at = NOW()
+    WHERE employee_id = :emp
+      AND date BETWEEN CAST(:start AS date) AND CAST(:end AS date)
+      AND status = 'absent'
+      AND time_in IS NULL
+    RETURNING id`,
+          att,
+          t,
+        );
+
+        // Whole-day leave: also create on_leave rows for weekdays that have no row yet
+        // (only up to today; future days stay empty so clock-in still works)
+        if (!r.is_partial) {
+          await q(
+            `INSERT INTO attendance_records
+            (id, employee_id, date, status, created_at, updated_at)
+     SELECT gen_random_uuid(), :emp, d::date, 'on_leave', NOW(), NOW()
+       FROM generate_series(
+              CAST(:start AS date),
+              LEAST(CAST(:end AS date), (NOW() AT TIME ZONE :tz)::date),
+              interval '1 day') AS d
+      WHERE EXTRACT(ISODOW FROM d) < 6
+        AND NOT EXISTS (
+          SELECT 1 FROM attendance_records a
+           WHERE a.employee_id = :emp AND a.date = d::date)
+     RETURNING id`,
+            att,
             t,
           );
         }
