@@ -7,50 +7,36 @@
 // ────────────────────────────────
 exports.resendInvite = async (req, res, next) => {
   try {
-    const { id } = req.params; // this is employee_id (UUID)
-
-    // ── Find the HrisUser by employee_id ──
-    const user = await HrisUser.findOne({ where: { employee_id: id } });
-
+    const { id } = req.params;
+    const employee = await Employee.findByPk(id);
+    const user =
+      employee && (await HrisUser.findOne({ where: { employee_id: id } }));
     if (!user) {
       return res
         .status(404)
         .json({ success: false, message: "User not found" });
     }
 
-    // ── Pull the employee record so we have name + email ──
-    const employee = await Employee.findByPk(id);
+    // older invite links stop working
+    await PasswordResetToken.update(
+      { used_at: new Date() },
+      { where: { employee_id: id, type: "invite", used_at: null } },
+    );
 
-    if (!employee) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Employee not found" });
-    }
-
-    // ── Generate fresh credentials ──
-    const temporaryPassword = crypto.randomBytes(6).toString("base64url");
-    const inviteToken = crypto.randomBytes(32).toString("hex");
-    const inviteLink = `${process.env.APP_BASE_URL}/accept-invite?token=${inviteToken}`;
-    const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
-
-    // ── Persist on hris_users ──
-    await user.update({
-      password_hash: hashedPassword,
-      invite_token: inviteToken,
-      must_change_password: true, // force reset on next login
+    const token = crypto.randomBytes(32).toString("hex");
+    await PasswordResetToken.create({
+      employee_id: id,
+      token_hash: crypto.createHash("sha256").update(token).digest("hex"),
+      type: "invite",
+      expires_at: new Date(Date.now() + 72 * 60 * 60 * 1000),
     });
 
-    // ── Also flag the employees row so auth middleware picks it up ──
-    await Employee.update({ must_change_password: true }, { where: { id } });
-
-    // ── Fire the email ──
-    const fullName = `${employee.first_name} ${employee.last_name}`;
-
+    // use the same path your first invite uses
+    const inviteLink = `${process.env.APP_BASE_URL}/login?token=${token}`;
     await sendInviteEmail({
       toEmail: employee.email,
-      toName: fullName,
-      temporaryPassword,
-      inviteLink,
+      toName: `${employee.first_name} ${employee.last_name}`,
+      inviteLink, // no temporary password
     });
 
     return res.json({

@@ -59,6 +59,37 @@ const SELECT = `
     LEFT JOIN departments d ON d.id = e.department_id
     LEFT JOIN leave_types t ON t.id = r.leave_type_id`;
 
+// Make sure approved whole-day leave shows as on_leave once its date has arrived
+async function syncApprovedLeave() {
+  const tz = process.env.TIMECLOCK_TZ || "Asia/Manila";
+  // absent days with no times that are covered by approved leave
+  await sequelize.query(
+    `UPDATE attendance_records a
+        SET status = 'on_leave', updated_at = NOW()
+       FROM leave_requests l
+      WHERE l.employee_id = a.employee_id
+        AND l.status = 'approved' AND l.start_time IS NULL
+        AND a.date BETWEEN l.start_date AND l.end_date
+        AND a.status = 'absent' AND a.time_in IS NULL`,
+  );
+  // weekdays up to today with no row at all
+  await sequelize.query(
+    `INSERT INTO attendance_records (id, employee_id, date, status, created_at, updated_at)
+     SELECT gen_random_uuid(), l.employee_id, d::date, 'on_leave', NOW(), NOW()
+       FROM leave_requests l
+      CROSS JOIN LATERAL generate_series(
+              l.start_date::date,
+              LEAST(l.end_date::date, (NOW() AT TIME ZONE :tz)::date),
+              interval '1 day') AS d
+      WHERE l.status = 'approved' AND l.start_time IS NULL
+        AND EXTRACT(ISODOW FROM d) < 6
+        AND NOT EXISTS (
+          SELECT 1 FROM attendance_records a
+           WHERE a.employee_id = l.employee_id AND a.date = d::date)`,
+    { replacements: { tz } },
+  );
+}
+
 // GET /api/leave-requests[?employee_id=<uuid>]
 exports.list = async (req, res) => {
   try {

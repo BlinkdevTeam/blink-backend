@@ -98,10 +98,52 @@ const shape = (r) => {
   };
 };
 
+// Make sure approved whole-day leave shows as on_leave once its date has arrived.
+// Wrapped in try/catch so a problem here can never break the attendance list itself.
+async function syncApprovedLeave() {
+  try {
+    const tz = process.env.TIMECLOCK_TZ || "Asia/Manila";
+
+    // absent days with no times that are covered by approved whole-day leave
+    await sequelize.query(
+      `UPDATE attendance_records a
+          SET status = 'on_leave', updated_at = NOW()
+         FROM leave_requests l
+        WHERE l.employee_id = a.employee_id
+          AND l.status = 'approved' AND l.start_time IS NULL
+          AND a.date BETWEEN l.start_date AND l.end_date
+          AND a.status = 'absent' AND a.time_in IS NULL`,
+    );
+
+    // weekdays up to today with no row at all
+    await sequelize.query(
+      `INSERT INTO attendance_records (id, employee_id, date, status, created_at, updated_at)
+       SELECT gen_random_uuid(), x.employee_id, x.dt, 'on_leave', NOW(), NOW()
+         FROM (
+           SELECT DISTINCT l.employee_id, d::date AS dt
+             FROM leave_requests l
+            CROSS JOIN LATERAL generate_series(
+                    l.start_date::timestamp,
+                    LEAST(l.end_date, (NOW() AT TIME ZONE :tz)::date)::timestamp,
+                    interval '1 day') AS d
+            WHERE l.status = 'approved' AND l.start_time IS NULL
+              AND EXTRACT(ISODOW FROM d) < 6
+         ) x
+        WHERE NOT EXISTS (
+          SELECT 1 FROM attendance_records a
+           WHERE a.employee_id = x.employee_id AND a.date = x.dt)`,
+      { replacements: { tz } },
+    );
+  } catch (err) {
+    console.error("syncApprovedLeave", err.message);
+  }
+}
+
 // GET /api/attendance?from=YYYY-MM-DD&to=YYYY-MM-DD&employee_id=
 exports.list = async (req, res) => {
   try {
     await ensureCols();
+    await syncApprovedLeave();
     const today = new Date().toLocaleDateString("en-CA");
     const monthAgo = new Date(Date.now() - 30 * 86400000).toLocaleDateString(
       "en-CA",
